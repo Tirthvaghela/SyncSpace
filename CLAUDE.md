@@ -9,7 +9,8 @@ Rules for everyone, human or AI, working in this repository.
 - **Team:** Team 3 – MERN + DevOps
 - **Duration:** 25 days
 - **Repository:** one GitHub repository containing both frontend and backend
-- **Status:** initial setup; no application code exists yet
+- **Status:** frontend and backend foundations exist, with backend API testing set up;
+  no product features are implemented yet
 
 ## Technology Stack
 
