@@ -1,0 +1,55 @@
+# Dependencies
+node_modules/
+
+# Environment files (templates stay tracked)
+.env
+.env.*
+*.env
+!.env.example
+
+# Build outputs
+dist/
+build/
+.vite/
+
+# Coverage and test output
+coverage/
+.nyc_output/
+/tests/e2e/**/screenshots/
+/tests/e2e/**/videos/
+/tests/e2e/**/downloads/
+
+# Logs
+logs/
+*.log
+
+# Temporary files
+tmp/
+temp/
+.cache/
+.eslintcache
+*.tmp
+*.pid
+
+# OS-generated files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+
+# IDE and editor files
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.suo
+*.swp
+*.swo
+*~
+.claude/settings.local.json
+
+# Docker local files
+docker-compose.override.yml
+compose.override.yml
+/infra/docker/data/
+/infra/docker/volumes/
