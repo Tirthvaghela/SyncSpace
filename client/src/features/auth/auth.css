@@ -1,0 +1,29 @@
+/* Log in, sign up and forgot password (AuthLayout in parts.jsx). Always light, whatever theme the
+   app is set to (.theme-light, src/styles/tokens.css): these are the front door, like the landing page. */
+
+/* The full-screen background: soft colour light drifting over the canvas, and thin lines. */
+@keyframes auth-mesh {
+  0%, 100% { background-position: 0% 0%, 100% 0%, 50% 100%, 0 0; }
+  50% { background-position: 25% 20%, 75% 25%, 40% 75%, 0 0; }
+}
+@keyframes auth-rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes auth-word {
+  from { opacity: 0; transform: translateY(70%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.auth-mesh {
+  background-image:
+    radial-gradient(38% 48% at 18% 22%, rgba(124, 92, 255, .30), transparent 70%),
+    radial-gradient(32% 42% at 88% 18%, rgba(236, 72, 153, .18), transparent 70%),
+    radial-gradient(42% 40% at 62% 96%, rgba(255, 181, 71, .26), transparent 70%),
+    linear-gradient(160deg, #F4F2FF 0%, #E9ECF8 55%, #FFF6E8 100%);
+  background-size: 140% 140%, 140% 140%, 140% 140%, 100% 100%;
+  animation: auth-mesh 20s ease-in-out infinite;
+}
+.auth-rise { animation: auth-rise 600ms cubic-bezier(.2, .7, .2, 1) both; }
+/* The word under the headline (Story in parts.jsx) slides up as it changes. */
+.auth-word { display: inline-block; animation: auth-word 500ms cubic-bezier(.2, .7, .2, 1) both; }

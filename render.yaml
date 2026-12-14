@@ -1,0 +1,141 @@
+# Render Blueprint for SyncSpace (docs/deployment.md). Two services per environment: the API as a
+# Docker web service, and the app as a static site on its own address (the refresh cookie is then
+# Secure and SameSite=None, which the API sets in production). Deploys are not automatic: they
+# are triggered by .github/workflows/deploy.yml after CI passes. Secret values are entered in the
+# Render dashboard (sync: false) and are never written here.
+services:
+  - type: web
+    name: syncspace-api-staging
+    runtime: docker
+    dockerfilePath: ./infra/docker/server.Dockerfile
+    dockerContext: .
+    branch: main
+    autoDeploy: false
+    healthCheckPath: /api/health/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: CLIENT_URL
+        sync: false # https address of syncspace-web-staging
+      - key: MONGODB_URI
+        sync: false # an Atlas database for staging only
+      - key: REDIS_URL
+        sync: false # rediss:// URL of the staging Redis only (7.0+, Lua allowed); never production's
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: LOG_LEVEL
+        value: info
+      - key: METRICS_TOKEN
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: DUE_REMINDER_TIME_ZONE
+        value: Asia/Kolkata
+
+  - type: web
+    name: syncspace-web-staging
+    runtime: static
+    branch: main
+    autoDeploy: false
+    rootDir: client
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: CYPRESS_INSTALL_BINARY
+        value: "0"
+      - key: VITE_API_URL
+        sync: false # https://<syncspace-api-staging address>/api
+      - key: VITE_SOCKET_URL
+        sync: false # https://<syncspace-api-staging address>
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+
+  - type: web
+    name: syncspace-api
+    runtime: docker
+    dockerfilePath: ./infra/docker/server.Dockerfile
+    dockerContext: .
+    branch: main
+    autoDeploy: false
+    healthCheckPath: /api/health/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: CLIENT_URL
+        sync: false
+      - key: MONGODB_URI
+        sync: false # the production Atlas database
+      - key: REDIS_URL
+        sync: false # rediss:// URL of the production Redis only (7.0+, Lua allowed); never staging's
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: LOG_LEVEL
+        value: info
+      - key: METRICS_TOKEN
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: DUE_REMINDER_TIME_ZONE
+        value: Asia/Kolkata
+
+  - type: web
+    name: syncspace-web
+    runtime: static
+    branch: main
+    autoDeploy: false
+    rootDir: client
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: CYPRESS_INSTALL_BINARY
+        value: "0"
+      - key: VITE_API_URL
+        sync: false
+      - key: VITE_SOCKET_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable

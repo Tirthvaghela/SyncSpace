@@ -9,8 +9,23 @@ Rules for everyone, human or AI, working in this repository.
 - **Team:** Team 3 – MERN + DevOps
 - **Duration:** 25 days
 - **Repository:** one GitHub repository containing both frontend and backend
-- **Status:** frontend and backend foundations exist, with backend API testing set up;
-  no product features are implemented yet
+- **Status:** the frontend and the backend are implemented and tested: accounts, workspaces and
+  invitations, boards, lists, cards, comments, notifications and due-date reminders, search,
+  live notes, file attachments, real-time board events and presence. The server has health and
+  readiness checks, structured logs, request IDs and a token-protected metrics endpoint.
+  - Awaiting external verification: file attachments use Cloudinary's REST API and are tested
+    against a stand-in; a run against a real Cloudinary account is still outstanding.
+  - Configured, not yet run on a real platform: Docker, Nginx, CI and Render.
+  - Redis (Redis Phase B, optional, `REDIS_URL`): built and tested, and checked against a real
+    Redis 7.0.15. It covers the shared connection, the Socket.io Redis Streams adapter (main
+    namespace), rate limits shared through Redis with the email-sending ones failing closed, and
+    the email protections. Not built yet: presence and live notes shared between instances, and
+    WebSocket-only transport. Redis on Render is not set up or tested. Until those are done, the
+    API runs as one instance and multi-instance real-time is not supported. Details:
+    README.md ("Redis: connection, real-time and limits") and docs/redis-plan.md.
+
+  The API and socket contract, and what is not built yet, are in README.md ("Development
+  Status")
 
 ## Technology Stack
 
@@ -25,11 +40,12 @@ Rules for everyone, human or AI, working in this repository.
 | Backend | Node.js + Express + JavaScript |
 | Database | MongoDB Atlas + Mongoose |
 | Real-time | Socket.io |
-| Cache | Redis |
-| File storage | Cloudinary |
+| Cache and scaling | Redis (node-redis): shared rate limits, email protections and the Socket.io Redis Streams adapter; optional. Several instances not supported yet (presence and live notes are Phase C) |
+| File storage | Cloudinary through its REST API, no SDK (implemented; real-account check outstanding) |
 | Deployment | Render |
 | DevOps | Docker + GitHub Actions + Nginx |
-| Testing | Jest + Supertest + Cypress + k6 |
+| Observability | Structured JSON logs, request IDs, token-protected metrics (no external service) |
+| Testing | Jest + Supertest + Cypress; load test: a Node Socket.io script (replaces k6) |
 
 ## Repository Structure
 
@@ -37,15 +53,13 @@ Rules for everyone, human or AI, working in this repository.
 | --- | --- |
 | `client/public/` | Static files served as-is |
 | `client/src/assets/` | Images, icons and fonts imported by the frontend |
+| `client/src/app/` | Router, providers and route guards |
 | `client/src/components/` | Reusable UI components shared across features |
 | `client/src/features/` | Feature-specific UI and logic |
-| `client/src/layouts/` | Page layouts |
-| `client/src/pages/` | Route-level pages |
-| `client/src/routes/` | Frontend route definitions and guards |
-| `client/src/services/` | API and socket clients; the only place API calls are made |
-| `client/src/store/` | Zustand stores |
-| `client/src/hooks/` | Reusable React hooks |
-| `client/src/utils/` | Frontend helpers |
+| `client/src/services/` | API, socket and real-time clients; the only place API calls are made |
+| `client/src/stores/` | Zustand stores |
+| `client/src/lib/` | Frontend helpers, including the `can()` permission check |
+| `client/src/mocks/` | Mock backend for development; never part of a real build |
 | `client/src/styles/` | Global styles |
 | `server/src/config/` | Environment and external service configuration |
 | `server/src/middleware/` | Express middleware |
@@ -63,8 +77,9 @@ Rules for everyone, human or AI, working in this repository.
 | `infra/nginx/` | Nginx configuration |
 | `.github/workflows/` | GitHub Actions workflows |
 | `docs/` | Project documentation |
-| `tests/e2e/` | End-to-end tests (Cypress) |
-| `tests/load/` | Load tests (k6) |
+| `tests/e2e/` | End-to-end tests (Cypress) against the mock backend |
+| `tests/e2e-real/` | Browser tests (Cypress) against the real backend; run locally, not in CI yet |
+| `tests/load/` | Load and real-time latency test (Node and Socket.io) |
 
 ## Project Rules
 
@@ -137,7 +152,9 @@ Coordinate with the owner before changing code in another member's area.
 - REST APIs handle standard application operations.
 - Socket.io handles real-time board events and notifications.
 - Yjs handles collaborative document editing.
-- Redis supports scalable Socket.io communication.
+- Redis carries Socket.io broadcasts between server instances (main namespace) and shared rate
+  limits, when `REDIS_URL` is set. It is optional: without it everything stays in one process.
+  Until presence and live notes are shared too (Phase C), the API runs as one instance.
 - MongoDB stores persistent application data.
 - Cloudinary handles file storage.
 

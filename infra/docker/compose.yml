@@ -1,0 +1,104 @@
+# Production SyncSpace stack on one public origin (docs/deployment.md, "Architecture: one public origin"):
+# Nginx ("web") serves the app and forwards /api and /socket.io to the API ("api"), so the app,
+# the API and the refresh cookie share one address and the cookie is first-party.
+#
+#   docker compose -f infra/docker/compose.yml up -d --build                       (external MongoDB)
+#   docker compose -f infra/docker/compose.yml --profile local-mongo up -d --build (MongoDB here too)
+#
+# The API runs with NODE_ENV=production, which requires an https CLIENT_URL and real email
+# settings (server/src/config/env.js, server/src/server.js). Put a TLS terminator (or the hosting
+# platform) in front of port 8080 at PUBLIC_URL. Values come from your shell or from an
+# infra/docker/.env file next to this one; that file is ignored by Git (.gitignore: .env) and
+# must never be committed. Nothing secret is written here.
+#
+# MongoDB and Redis are outside this project by default (MONGODB_URI, REDIS_URL), such as Atlas
+# and a managed Redis. The "local-mongo" profile adds a MongoDB with a data volume, for a
+# single-server setup. Exactly one API instance: do not scale "api" until presence and live notes
+# work across instances (docs/redis-plan.md, phase C). Needs Docker Compose 2.20 or newer.
+name: syncspace
+
+services:
+  mongo:
+    profiles: [local-mongo]
+    image: mongo:7.0
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      # Starts the replica set the first time, then reports whether it is ready.
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }).ok }"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/server.Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+      CLIENT_URL: ${PUBLIC_URL:?Set PUBLIC_URL to the https address people open, such as https://syncspace.example.com}
+      # Proxies in front of the API: Nginx, plus each TLS terminator, load balancer or CDN in front
+      # of it. Measure it for the real deployment (docs/deployment.md, "Trusted proxies"). Too low
+      # and every visitor shares one proxy's address (rate limits, the device shown at QR
+      # sign-in); too high and a visitor can fake their address.
+      TRUST_PROXY: ${TRUST_PROXY:?Set TRUST_PROXY to the number of proxies in front of the API, Nginx included (docs/deployment.md, Trusted proxies)}
+      # Atlas, or with --profile local-mongo: mongodb://mongo:27017/syncspace?replicaSet=rs0
+      MONGODB_URI: ${MONGODB_URI:?Set MONGODB_URI (Atlas, or mongodb://mongo:27017/syncspace?replicaSet=rs0 with --profile local-mongo)}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET (at least 32 random characters)}
+      RESEND_API_KEY: ${RESEND_API_KEY:?Set RESEND_API_KEY}
+      EMAIL_FROM: ${EMAIL_FROM:?Set EMAIL_FROM, an address on a domain verified in Resend}
+      # Optional. Empty: no Redis (one instance, everything in its memory). redis:// or rediss://.
+      REDIS_URL: ${REDIS_URL:-}
+      # Optional, all three or none (none: attachments answer 503).
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      # Optional. Turns on GET /api/health/metrics for this bearer token (24+ random characters).
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DUE_REMINDER_TIME_ZONE: ${DUE_REMINDER_TIME_ZONE:-UTC}
+      DUE_REMINDER_HOUR: ${DUE_REMINDER_HOUR:-8}
+      DUE_REMINDER_DAYS: ${DUE_REMINDER_DAYS:-3,1,0}
+    depends_on:
+      mongo:
+        condition: service_healthy
+        required: false # only when the local-mongo profile runs it
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    restart: unless-stopped
+    # On SIGTERM the API gives background work 10 s, then requests in progress 10 s more, then
+    # closes MongoDB (src/lifecycle.js). Docker's default 10 s would kill it halfway.
+    stop_grace_period: 30s
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/client.Dockerfile
+      args:
+        # Public addresses on the same origin, built into the bundle: never secrets.
+        VITE_API_URL: ${PUBLIC_URL:?Set PUBLIC_URL}/api
+        VITE_SOCKET_URL: ${PUBLIC_URL:?Set PUBLIC_URL}
+    environment:
+      API_UPSTREAM: http://api:5000
+    ports:
+      # Plain HTTP for the TLS terminator in front. On a server where the terminator runs on the
+      # same machine, publish it on loopback only: WEB_BIND=127.0.0.1
+      - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+        # Nginx looks up "api" once, when it starts. A recreated API container (an update, a
+        # rollback) has a new address, so Nginx restarts with it instead of answering 502.
+        restart: true
+    restart: unless-stopped
+
+volumes:
+  mongo-data:

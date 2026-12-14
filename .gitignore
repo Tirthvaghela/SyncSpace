@@ -53,3 +53,9 @@ docker-compose.override.yml
 compose.override.yml
 /infra/docker/data/
 /infra/docker/volumes/
+
+# Design prototype kept outside the repository (technical lead's decision)
+/SyncSpace.html
+
+# Security audit findings (lists weaknesses): never commit; delete once fixes are done.
+AUDIT.md

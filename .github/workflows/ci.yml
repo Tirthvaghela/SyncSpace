@@ -1,0 +1,269 @@
+# Checks every pull request and every push to main: backend tests with coverage, the production
+# client build, Cypress against the mock backend, and both production images: the Compose file,
+# a production startup, nginx -t, Nginx routing (app routes, /api/, Socket.io), and image contents.
+# Deployment (deploy.yml) runs only after this workflow succeeds on main.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 22.24.0
+
+jobs:
+  server:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      # mongodb-memory-server downloads a MongoDB binary on first use (about 80 MB).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}
+      - run: npm ci
+      # tests/setup/testEnv.js blanks every setting, so no secret is needed or read here.
+      - run: npm test -- --coverage --coverageReporters=text-summary --coverageReporters=json-summary
+      - name: Coverage summary
+        if: always()
+        run: |
+          node -e "const t = require('./coverage/coverage-summary.json').total; console.log(Object.entries(t).map(([k, v]) => k + ' ' + v.pct + '%').join(', '))" >> "$GITHUB_STEP_SUMMARY" || true
+
+  client:
+    name: Client production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: client
+    env:
+      CYPRESS_INSTALL_BINARY: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci
+      # Placeholder public addresses: a build must point at a real API (client/buildConfig.js).
+      - run: npm run build
+        env:
+          VITE_API_URL: https://api.ci.invalid/api
+          VITE_SOCKET_URL: https://api.ci.invalid
+      # "demo-invite" is mock seed data (src/mocks/seed.js): present in `--mode mock` builds only.
+      - name: The mock backend is not in the production bundle
+        run: "! grep -rl 'demo-invite' dist"
+
+  e2e:
+    name: Cypress (mock backend)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('client/package-lock.json') }}
+      - run: npm ci
+      - name: Start the app with the mock backend
+        run: |
+          VITE_USE_MOCKS=true npm run dev > vite.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:5173 > /dev/null && exit 0; sleep 1; done
+          cat vite.log; exit 1
+      - run: npx cypress run
+      - if: failure()
+        run: cat vite.log
+
+  images:
+    name: Docker images and production startup
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    needs: [server, client]
+    steps:
+      - uses: actions/checkout@v4
+      # infra/docker/compose.yml with placeholder settings (none is a real secret): it must render,
+      # with and without the local-mongo profile, put only the public addresses into the web build,
+      # and refuse to start without a required setting, naming it.
+      - name: Compose configuration
+        env:
+          PUBLIC_URL: https://app.ci.invalid
+          TRUST_PROXY: "2"
+          MONGODB_URI: mongodb://db.ci.invalid:27017/syncspace
+          JWT_ACCESS_SECRET: ci-placeholder-not-a-secret-0000000000000000
+          RESEND_API_KEY: re_ci_placeholder
+          EMAIL_FROM: SyncSpace CI <ci@example.invalid>
+        run: |
+          compose="docker compose -f infra/docker/compose.yml"
+          $compose config --quiet
+          $compose --profile local-mongo config --quiet
+          args=$($compose config --format json | jq -cS '.services.web.build.args')
+          test "$args" = '{"VITE_API_URL":"https://app.ci.invalid/api","VITE_SOCKET_URL":"https://app.ci.invalid"}' \
+            || { echo "Unexpected web build arguments: $args"; exit 1; }
+          for name in PUBLIC_URL TRUST_PROXY MONGODB_URI JWT_ACCESS_SECRET RESEND_API_KEY EMAIL_FROM; do
+            if (unset "$name"; $compose config --quiet) 2> missing.txt; then
+              echo "Compose accepted a missing $name."; exit 1
+            fi
+            grep -q "$name" missing.txt || { echo "Compose did not name $name:"; cat missing.txt; exit 1; }
+          done
+      - run: docker build -f infra/docker/server.Dockerfile -t syncspace-api:ci .
+      - run: >
+          docker build -f infra/docker/client.Dockerfile
+          --build-arg VITE_API_URL=https://app.ci.invalid/api
+          --build-arg VITE_SOCKET_URL=https://app.ci.invalid
+          -t syncspace-web:ci .
+      # Starts the API image in production mode against a throwaway MongoDB and waits for
+      # readiness. The email key is a dummy: nothing here sends email. The secrets are random
+      # for this run and kept in the job's environment so the log check can look for them.
+      - name: Production startup check
+        run: |
+          echo "CI_JWT_SECRET=$(openssl rand -base64 48)" >> "$GITHUB_ENV"
+          echo "CI_METRICS_TOKEN=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          source "$GITHUB_ENV"
+          docker network create ci
+          docker run -d --name mongo --network ci mongo:7.0
+          docker run -d --name api --network ci -p 5000:5000 \
+            -e CLIENT_URL=https://app.ci.invalid -e TRUST_PROXY=1 \
+            -e MONGODB_URI=mongodb://mongo:27017/syncspace-ci \
+            -e JWT_ACCESS_SECRET="$CI_JWT_SECRET" -e METRICS_TOKEN="$CI_METRICS_TOKEN" \
+            -e RESEND_API_KEY=re_ci_not_a_real_key -e EMAIL_FROM='SyncSpace CI <ci@example.invalid>' \
+            syncspace-api:ci
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:5000/api/health/ready && exit 0
+            sleep 2
+          done
+          docker logs api; exit 1
+      # Phase 21 observability, in the real image: request IDs (a safe incoming one is kept),
+      # the metrics endpoint (401 without the token, 200 with it), and structured JSON logs with
+      # the agreed fields and no secret in them.
+      - name: Request IDs, metrics and JSON logs
+        run: |
+          # Responses are read into variables first: with pipefail, grep -q stopping early could
+          # fail curl instead of the check.
+          headers=$(curl -sf -D - -o /dev/null -H 'X-Request-Id: ci-probe-0001' http://localhost:5000/api/health)
+          grep -iq '^x-request-id: ci-probe-0001' <<< "$headers"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5000/api/health/metrics)" = 401
+          metrics=$(curl -sf -H "Authorization: Bearer $CI_METRICS_TOKEN" http://localhost:5000/api/health/metrics)
+          grep -q '"database":"connected"' <<< "$metrics"
+          docker logs api > api.log 2>&1
+          python3 - api.log <<'PY'
+          import json, sys
+          lines = [line for line in open(sys.argv[1]) if line.strip()]
+          assert lines, 'no log lines'
+          for line in lines:
+              record = json.loads(line)  # every line is one JSON record
+              assert {'time', 'level', 'env', 'service', 'event'} <= record.keys(), line
+              assert record['env'] == 'production' and record['service'] == 'syncspace-api', line
+          assert any(r.get('event') == 'http.request' for r in map(json.loads, lines)), 'no request log'
+          print(f'{len(lines)} JSON log lines')
+          PY
+          # Explicit failures: bash -e ignores the status of a command negated with "!".
+          for secret in "$CI_JWT_SECRET" "$CI_METRICS_TOKEN" re_ci_not_a_real_key; do
+            if grep -qF -- "$secret" api.log; then echo "A secret appears in the API's logs."; exit 1; fi
+          done
+      # The Nginx configuration as the image renders it from the template, checked by nginx
+      # itself. On the CI network, so the upstream host (api) resolves as it will in production.
+      - name: Nginx configuration test
+        run: docker run --rm --network ci -e API_UPSTREAM=http://api:5000 syncspace-web:ci nginx -t
+      - name: Web image serves the app and its health check
+        run: |
+          docker run -d --name web --network ci -p 8080:8080 -e API_UPSTREAM=http://api:5000 syncspace-web:ci
+          for i in $(seq 1 30); do curl -sf http://localhost:8080/healthz && break; sleep 1; done
+          curl -sf http://localhost:8080/ | grep -q '<div id="root">'
+          curl -sf http://localhost:8080/some/app/route | grep -q '<div id="root">'
+          curl -sf http://localhost:8080/api/health
+          # Nginx replaces any client-sent X-Request-Id with its own (32 hex characters), and the
+          # API answers with that one.
+          headers=$(curl -sf -D - -o /dev/null -H 'X-Request-Id: client-chosen-0001' http://localhost:8080/api/health)
+          grep -iqE '^x-request-id: [0-9a-f]{32}[[:space:]]*$' <<< "$headers"
+      # Nginx in front of the API as deployed: the app's own routes, the API's answers under /api/,
+      # Socket.io's long-polling and WebSocket upgrade on /socket.io/, and the 1 MB body limit.
+      - name: Nginx routes, Socket.io and request limits
+        run: |
+          for path in /qr /login /b/abc123 /b/abc123/c/def456; do
+            curl -sf "http://localhost:8080$path" | grep -q '<div id="root">' || { echo "No app at $path"; exit 1; }
+          done
+          # Under /api/ the API answers itself (its JSON 404), never the app.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/no-such-route)" = 404
+          curl -s http://localhost:8080/api/no-such-route | jq -e '.success == false' > /dev/null
+          # Engine.IO's long-polling handshake through Nginx answers "0{"sid":...}".
+          curl -sf 'http://localhost:8080/socket.io/?EIO=4&transport=polling' | grep -q '^0{"sid"'
+          # A WebSocket upgrade through Nginx: 101 Switching Protocols (curl then waits; cut off).
+          code=$(curl -s -o /dev/null -w '%{http_code}' --http1.1 --max-time 3 \
+            -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+            -H 'Sec-WebSocket-Key: c3luY3NwYWNlLWNpLWtleQ==' \
+            'http://localhost:8080/socket.io/?EIO=4&transport=websocket' || true)
+          test "$code" = 101 || { echo "The WebSocket upgrade answered $code, not 101."; exit 1; }
+          # Bodies over 1 MB stop at Nginx (413), as they would at the API.
+          head -c 1100000 /dev/zero | tr '\0' 'a' > big.txt
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @big.txt http://localhost:8080/api/auth/login)
+          test "$code" = 413 || { echo "A 1.1 MB body answered $code, not 413."; exit 1; }
+      # What the images contain: the API image runs as an unprivileged user on the pinned Node,
+      # with its source and production dependencies only (no .env file, no tests); the web image
+      # has the built app without the mock backend and no .env file. Settings, secrets included,
+      # come from the environment when a container starts, never from an image.
+      - name: Image contents
+        run: |
+          test "$(docker run --rm --entrypoint node syncspace-api:ci --version)" = "v$NODE_VERSION"
+          docker run --rm --entrypoint sh syncspace-api:ci -c \
+            'test "$(id -u)" != 0 && test -d /app/src && test ! -e /app/tests && test -z "$(find /app -name ".env*" -not -path "/app/node_modules/*")"'
+          docker run --rm --entrypoint sh syncspace-web:ci -c \
+            '! grep -rl demo-invite /usr/share/nginx/html && test -z "$(find /usr/share/nginx/html -name ".env*")"'
+      # The Compose stack itself, as on one server (infra/docker/compose.yml with the local-mongo
+      # profile): each service must become healthy in turn (MongoDB's replica set, the API's
+      # readiness, then Nginx), and the one origin must serve the app, the API and Socket.io.
+      # Recreating the API (an update or a rollback) must leave the origin reaching it, since
+      # Nginx restarts with it. Placeholder settings; the JWT secret is random for this run.
+      - name: Compose stack starts and serves one origin
+        run: |
+          env_file="$RUNNER_TEMP/compose.env"
+          {
+            echo "PUBLIC_URL=https://app.ci.invalid"
+            echo "TRUST_PROXY=1"
+            echo "MONGODB_URI=mongodb://mongo:27017/syncspace?replicaSet=rs0"
+            echo "JWT_ACCESS_SECRET=$(openssl rand -base64 48)"
+            echo "RESEND_API_KEY=re_ci_not_a_real_key"
+            echo 'EMAIL_FROM="SyncSpace CI <ci@example.invalid>"'
+            echo "WEB_PORT=8081"
+          } > "$env_file"
+          compose="docker compose -f infra/docker/compose.yml --env-file $env_file --profile local-mongo"
+          $compose up -d --build --wait --wait-timeout 300
+          curl -sf http://localhost:8081/api/health/ready | jq -e '.data.database == "connected"' > /dev/null
+          curl -sf http://localhost:8081/qr | grep -q '<div id="root">'
+          curl -sf 'http://localhost:8081/socket.io/?EIO=4&transport=polling' | grep -q '^0{"sid"'
+          $compose up -d --force-recreate --wait --wait-timeout 300 api
+          for i in $(seq 1 30); do curl -sf http://localhost:8081/api/health/ready > /dev/null && exit 0; sleep 1; done
+          echo "After the API was recreated, Nginx no longer reached it."; exit 1
+      - name: Compose logs
+        if: failure()
+        run: docker compose -f infra/docker/compose.yml --env-file "$RUNNER_TEMP/compose.env" --profile local-mongo logs --no-color --tail 200
+      - name: Remove the Compose stack
+        if: always()
+        run: docker compose -f infra/docker/compose.yml --env-file "$RUNNER_TEMP/compose.env" --profile local-mongo down -v || true
