@@ -29,14 +29,14 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: server/package-lock.json
       # mongodb-memory-server downloads a MongoDB binary on first use (about 80 MB).
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/mongodb-binaries
           key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}
@@ -58,8 +58,8 @@ jobs:
     env:
       CYPRESS_INSTALL_BINARY: 0
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
@@ -82,13 +82,13 @@ jobs:
       run:
         working-directory: client
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: client/package-lock.json
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/Cypress
           key: cypress-${{ runner.os }}-${{ hashFiles('client/package-lock.json') }}
@@ -98,6 +98,9 @@ jobs:
           VITE_USE_MOCKS=true npm run dev > vite.log 2>&1 &
           for i in $(seq 1 60); do curl -sf http://localhost:5173 > /dev/null && exit 0; sleep 1; done
           cat vite.log; exit 1
+      # Runs the client's Cypress suite against the mock backend. Red until the client workspace
+      # carries its half: the cypress dependency and scripts, client/cypress.config.js,
+      # client/src/mocks and the tests/e2e specs (frontend owner; the files exist in stash@{1}).
       - run: npx cypress run
       - if: failure()
         run: cat vite.log
@@ -108,7 +111,7 @@ jobs:
     timeout-minutes: 35
     needs: [server, client]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # infra/docker/compose.yml with placeholder settings (none is a real secret): it must render,
       # with and without the local-mongo profile, put only the public addresses into the web build,
       # and refuse to start without a required setting, naming it.
