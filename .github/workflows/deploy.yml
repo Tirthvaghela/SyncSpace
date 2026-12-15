@@ -1,0 +1,88 @@
+# Deploys to Render (render.yaml) only after CI has passed:
+# - staging: automatically, when CI succeeds on a push to main;
+# - production: by hand (Run workflow), from a commit that passed CI, through the "production"
+#   GitHub environment, which should require a reviewer (Settings > Environments).
+# Each deploy is followed by a smoke check of the public addresses; a failed check fails the job,
+# and the previous deploy is restored from Render (docs/deployment.md, "Rollback").
+#
+# Secrets (Settings > Secrets and variables > Actions, per environment), never in this file:
+#   RENDER_API_DEPLOY_HOOK, RENDER_WEB_DEPLOY_HOOK  Render deploy hook URLs of each service
+# Variables:
+#   PUBLIC_URL (web app), API_URL (API origin, such as https://syncspace-api.onrender.com)
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy
+        type: choice
+        options: [staging, production]
+        default: staging
+
+permissions:
+  contents: read
+  actions: read # to check that the commit passed CI
+
+concurrency:
+  group: deploy-${{ github.event.inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Automatic runs only when CI passed on a push (not on pull requests).
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ github.event.inputs.environment || 'staging' }}
+    steps:
+      # Render's deploy hooks deploy the head of main as it is when they are called, not a chosen
+      # commit. So deploy only when that head is the commit that passed CI (Phase 22). After an
+      # automatic run, a newer head is skipped here: its own CI run deploys it. A manual run
+      # refuses instead, and says why.
+      - name: The head of main passed CI
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&status=success&per_page=1" --jq .total_count)
+          if [ "$passed" -eq 0 ]; then echo "CI has not passed for $SHA."; exit 1; fi
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$head" != "$SHA" ]; then
+            echo "main is now at $head, not $SHA, and Render would deploy $head."
+            if [ "$MANUAL" = "true" ]; then exit 1; fi
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - name: Trigger the API and web deploys
+        if: steps.commit.outputs.ok == 'true'
+        env:
+          API_HOOK: ${{ secrets.RENDER_API_DEPLOY_HOOK }}
+          WEB_HOOK: ${{ secrets.RENDER_WEB_DEPLOY_HOOK }}
+        run: |
+          test -n "$API_HOOK" && test -n "$WEB_HOOK" || { echo "Deploy hooks are not configured for this environment."; exit 1; }
+          curl -fsS -X POST "$API_HOOK" > /dev/null
+          curl -fsS -X POST "$WEB_HOOK" > /dev/null
+      # Render keeps serving the previous deploy until the new one passes /api/health/ready
+      # (healthCheckPath in render.yaml), so this waits for the new one to answer.
+      - name: Smoke check
+        if: steps.commit.outputs.ok == 'true'
+        env:
+          API_URL: ${{ vars.API_URL }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+        run: |
+          sleep 60
+          for i in $(seq 1 40); do
+            curl -sf "$API_URL/api/health/ready" > /dev/null && curl -sf "$PUBLIC_URL/" | grep -q '<div id="root">' && { echo "Deploy answers."; exit 0; }
+            sleep 15
+          done
+          echo "The deploy did not become ready. Roll back in Render (docs/deployment.md)."; exit 1
