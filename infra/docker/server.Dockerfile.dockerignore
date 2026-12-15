@@ -1,0 +1,8 @@
+# Build context is the repository root; only server/package*.json and server/src are copied.
+**
+!server/package.json
+!server/package-lock.json
+!server/src/**
+**/.env
+**/.env.*
+**/*.env
