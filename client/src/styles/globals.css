@@ -1,0 +1,116 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+@theme inline {
+  --font-sans: Archivo, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+  --color-canvas: var(--canvas); --color-surface: var(--surface); --color-soft: var(--surface-soft);
+  --color-sunken: var(--surface-muted); --color-column: var(--column); --color-ink: var(--ink);
+  --color-ink2: var(--ink-2); --color-text2: var(--text-2); --color-muted: var(--muted);
+  --color-line: var(--line); --color-strong: var(--line-strong); --color-dashed: var(--dashed);
+  --color-primary: var(--primary); --color-primary-ink: var(--primary-ink);
+  --color-primary-tint: var(--primary-tint); --color-primary-tint2: var(--primary-tint-2);
+  --color-solid: var(--primary-solid); --color-on-primary: var(--on-primary); --color-link: var(--primary-text);
+  --color-accent: var(--accent); --color-accent-tint: var(--accent-tint); --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger); --color-danger-ink: var(--danger-ink); --color-danger-tint: var(--danger-tint);
+  --color-inverse: var(--inverse); --color-on-inverse: var(--on-inverse);
+  --color-panel: var(--panel); --color-panel2: var(--panel-2); --color-on-panel: var(--on-panel);
+  --color-panel-muted: var(--panel-muted); --color-panel-danger: var(--panel-danger);
+  --color-on-user: var(--on-user); --color-warn: var(--warn-text); --color-online: var(--online);
+  --color-recon: var(--recon-bg); --color-on-recon: var(--recon-fg);
+  --color-unread: var(--unread-bg); --color-overdue: var(--overdue-bg);
+  --color-conflict: var(--conflict-bg); --color-on-conflict: var(--conflict-fg); --color-scrim: var(--scrim);
+  --color-progress2: var(--progress-2); --color-progress3: var(--progress-3);
+  --radius-input: var(--r-input); --radius-card: var(--r-card); --radius-panel: var(--r-panel);
+  --radius-pane: var(--r-pane); --radius-modal: var(--r-modal);
+  --shadow-card: var(--sh-card); --shadow-float: var(--sh-float); --shadow-pop: var(--sh-pop); --shadow-drag: var(--sh-drag);
+  --animate-in: rise var(--t-base) ease-out;
+  --animate-slide: slide var(--t-slow) ease-out;
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+  --animate-live: live 1.6s ease-out infinite;
+  --animate-ring: ring 1.1s ease-out 1 forwards;
+}
+
+/* The shadcn-style colour names used by components/ui/team-lanyard-rail.jsx (a 21st.dev component,
+   converted to JavaScript, otherwise kept as written). Declared without 'inline' so .lanyard-theme can set them from SyncSpace's own
+   tokens where the component is used; nothing else in the app uses these names. */
+@theme {
+  --color-background: #FFFFFF; --color-foreground: #0B1020;
+  --color-card: #FFFFFF; --color-card-foreground: #0B1020;
+  --color-muted-foreground: #5A6382; --color-border: #DCE0EE; --color-ring: #7C5CFF;
+  --color-chart-1: #FF7A45; --color-chart-2: #14B8A6; --color-chart-3: #EC4899;
+  --color-chart-4: #3B82F6; --color-chart-5: #84CC16;
+}
+.lanyard-theme {
+  --color-background: var(--surface); --color-foreground: var(--ink);
+  --color-card: var(--surface); --color-card-foreground: var(--ink);
+  --color-muted-foreground: var(--text-2); --color-border: var(--line); --color-ring: var(--primary);
+  /* In SyncSpace 'muted' is a text colour; the component means a light surface by bg-muted. */
+  --muted: var(--surface-muted);
+  /* The five badge colours: each member's own colour, in team order. */
+  --color-chart-1: var(--user-1); --color-chart-2: var(--user-4); --color-chart-3: var(--user-2);
+  --color-chart-4: var(--user-3); --color-chart-5: var(--user-5);
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes slide { from { opacity: 0; transform: translateX(24px); } }
+@keyframes shimmer { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+@keyframes live { from { box-shadow: 0 0 0 0 rgba(255,181,71,.7); } to { box-shadow: 0 0 0 7px rgba(255,181,71,0); } }
+@keyframes ring { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(1.06); } }
+
+@layer base {
+  * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  body { margin: 0; background: var(--canvas); color: var(--ink); font: 500 14px/1.45 Archivo, system-ui, sans-serif; }
+  button, [role='button'], select, summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; }
+  ::placeholder { color: var(--muted); opacity: 1; }
+}
+
+@utility display {
+  font-family: Archivo, system-ui, sans-serif; font-weight: 800; font-stretch: 62%;
+  text-transform: uppercase; line-height: .86; letter-spacing: -.005em;
+}
+@utility eyebrow {
+  font: 500 12px/1.4 'IBM Plex Mono', monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+}
+@utility page-title { font-size: clamp(44px, 6.4vw, 92px); overflow-wrap: anywhere; }
+
+/* The font pairing on the public pages and the log-in and sign-up pages: headings in condensed Archivo capitals, and their
+   highlighted words in an italic serif (Instrument Serif), in normal case. */
+.font-accent {
+  font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-weight: 400;
+  font-stretch: normal;
+  text-transform: none;
+  letter-spacing: -.01em;
+}
+
+.prose-card p { margin: 0 0 8px; }
+.prose-card ul { list-style: disc; padding-left: 20px; }
+.prose-card ol { list-style: decimal; padding-left: 20px; }
+.ProseMirror { white-space: pre-wrap; white-space: break-spaces; word-wrap: break-word; }
+.prose-card .ProseMirror { outline: none; min-height: 24px; }
+
+/* Live notes: the document (NoteEditorPage.jsx), as the design reference. */
+.note-editor { color: var(--ink-2); }
+.note-editor .ProseMirror { min-height: 50vh; }
+.note-editor p { margin: 0 0 14px; }
+.note-editor h1, .note-editor h2, .note-editor h3 { font-family: Archivo, system-ui, sans-serif; font-weight: 800; font-stretch: 62%; text-transform: uppercase; line-height: 1; color: var(--ink); }
+.note-editor h1 { font-size: 2.6em; margin: 28px 0 12px; } .note-editor h2 { font-size: 1.9em; margin: 26px 0 10px; } .note-editor h3 { font-size: 1.4em; margin: 22px 0 8px; }
+.note-editor ul { list-style: disc; padding-left: 24px; margin: 0 0 14px; }
+.note-editor ol { list-style: decimal; padding-left: 24px; margin: 0 0 14px; }
+.note-editor li p { margin: 0 0 4px; }
+.note-editor blockquote { border-left: 3px solid var(--primary); padding-left: 14px; margin: 0 0 14px; color: var(--text-2); }
+.note-editor code { font-family: 'IBM Plex Mono', monospace; font-size: .85em; background: var(--surface-muted); border-radius: 6px; padding: 2px 6px; }
+.note-editor pre { background: var(--surface-muted); border-radius: 14px; padding: 12px 16px; margin: 0 0 14px; overflow-x: auto; }
+.note-editor pre code { background: none; padding: 0; }
+.note-editor .ProseMirror-selectednode [data-testid=card-embed] { outline: 2px solid var(--primary); }
+/* Other people's carets and their names (TipTap CollaborationCaret); names are what their browsers report. */
+.collaboration-carets__caret { position: relative; margin-left: -1px; margin-right: -1px; border-left: 1.25px solid; border-right: 1.25px solid; word-break: normal; pointer-events: none; }
+.collaboration-carets__label { position: absolute; top: -1.5em; left: -1px; border-radius: 999px; padding: 1px 8px; font: 700 11px/18px Archivo, system-ui, sans-serif; color: #0B1020; white-space: nowrap; user-select: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

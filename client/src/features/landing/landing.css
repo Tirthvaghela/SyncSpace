@@ -1,0 +1,39 @@
+/* The landing page's hero demo (LandingPage.jsx): a card dragged one column to the right while a
+   teammate types in the notes. Loaded only with that page. The global reduced-motion rule in
+   globals.css stops all of it. */
+@keyframes landing-card {
+  0%, 12% { transform: translate(0, 0) rotate(0); }
+  22% { transform: translate(0, -8px) rotate(2deg); }
+  55% { transform: translate(296px, -8px) rotate(2deg); }
+  65%, 100% { transform: translate(296px, 0) rotate(0); }
+}
+@keyframes landing-cursor {
+  0%, 12% { transform: translate(0, 0); }
+  55%, 100% { transform: translate(296px, 0); }
+}
+@keyframes landing-typing {
+  0% { max-width: 0; }
+  60%, 100% { max-width: 260px; }
+}
+@keyframes landing-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+.landing-card { animation: landing-card 5s ease-in-out infinite; }
+.landing-cursor { animation: landing-cursor 5s ease-in-out infinite; }
+.landing-typing { animation: landing-typing 5s steps(26) infinite; }
+.landing-blink { animation: landing-blink 1s infinite; }
+
+.landing-section { scroll-margin-top: 104px; }
+
+/* The hero comes in once, in order (each element sets its own delay). */
+@keyframes landing-rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.landing-rise { animation: landing-rise 600ms cubic-bezier(.2, .7, .2, 1) both; }
+
+/* Cards and buttons lift a little under the pointer. */
+.landing-lift { transition: transform 200ms ease, box-shadow 200ms ease; }
+.landing-lift:hover { transform: translateY(-3px); box-shadow: var(--sh-float); }
