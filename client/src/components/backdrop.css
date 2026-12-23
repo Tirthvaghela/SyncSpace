@@ -1,0 +1,37 @@
+/* The SyncSpace background (components/Backdrop.jsx) and the glass panels that sit on it.
+   The global reduced-motion rule (styles/globals.css) stops the lines. */
+
+@keyframes backdrop-line {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -1200; }
+}
+.backdrop-line { stroke-dasharray: 520 680; animation: backdrop-line linear infinite; }
+
+/* The signed-in app: the log-in page's colour light, still. */
+.app-mesh {
+  background-image:
+    radial-gradient(38% 48% at 18% 22%, rgba(124, 92, 255, .26), transparent 70%),
+    radial-gradient(32% 42% at 88% 18%, rgba(236, 72, 153, .15), transparent 70%),
+    radial-gradient(42% 40% at 62% 96%, rgba(255, 181, 71, .22), transparent 70%),
+    linear-gradient(160deg, #F4F2FF 0%, #E9ECF8 55%, #FFF6E8 100%);
+}
+:root[data-theme='dark'] .app-mesh {
+  background-image:
+    radial-gradient(38% 48% at 18% 22%, rgba(124, 92, 255, .22), transparent 70%),
+    radial-gradient(32% 42% at 88% 18%, rgba(236, 72, 153, .10), transparent 70%),
+    radial-gradient(42% 40% at 62% 96%, rgba(255, 181, 71, .08), transparent 70%),
+    linear-gradient(160deg, #0E1428 0%, #0B1020 55%, #141027 100%);
+}
+
+/* Frosted glass over the background: the app's rail, bottom bar and top-bar controls. */
+.glass-panel {
+  background: color-mix(in oklab, var(--surface) 72%, transparent);
+  border: 1px solid rgba(255, 255, 255, .85);
+  box-shadow: 0 12px 32px rgba(75, 50, 195, .10);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  backdrop-filter: blur(16px) saturate(1.15);
+}
+:root[data-theme='dark'] .glass-panel {
+  border-color: rgba(255, 255, 255, .08);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
+}

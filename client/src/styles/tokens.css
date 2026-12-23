@@ -1,0 +1,91 @@
+/* .theme-light: a page that stays light whatever the theme (public pages: landing, About, log in
+   and sign up). Its own declarations override what it would inherit from the dark theme. */
+:root, .theme-light {
+  color-scheme: light;
+
+  /* surfaces */
+  --canvas: #E6E9F5;
+  --canvas-deep: #D6DAF0;
+  --surface: #FFFFFF;
+  --surface-soft: #F7F8FC;
+  --surface-muted: #F2F3FA;
+  --column: rgba(255,255,255,.55);
+  --ink: #0B1020;
+  --ink-2: #1C2440;
+  --text-2: #3A4262;
+  --muted: #4B5373;   /* not in reference (#5A6382): AA 4.5:1 on the strongest violet of the backdrop too */
+  --faint: #8A92AD;
+  --line: #DCE0EE;
+  --line-strong: #C5CBE0;
+
+  /* brand */
+  --primary: #7C5CFF;  --primary-hover: #6A48F5;  --primary-ink: #4B32C3;
+  --primary-tint: #EFEBFF;  --primary-tint-2: #F7F5FF;
+  --accent: #FFB547;
+  --accent-tint: #FFF1D6;
+
+  /* priority */
+  --pri-low-bg: #E6E9F5;    --pri-low-fg: #4A5372;
+  --pri-med-bg: #EFEBFF;    --pri-med-fg: #4B32C3;
+  --pri-high-bg: #FFF1D6;   --pri-high-fg: #92560A;
+  --pri-urgent-bg: #FFE4E6; --pri-urgent-fg: #B4232A;
+
+  /* status */
+  --danger: #E5484D;  --danger-ink: #B4232A;  --danger-tint: #FFE4E6;
+  --success-tint: #DFF7EA;  --success-ink: #166534;
+
+  /* presence */
+  --user-1: #FF7A45; --user-2: #EC4899; --user-3: #3B82F6; --user-4: #14B8A6;
+  --user-5: #84CC16; --user-6: #F59E0B; --user-7: #06B6D4; --user-8: #A855F7;
+
+  /* radius */
+  --r-chip: 999px; --r-input: 16px; --r-card: 16px; --r-panel: 24px;
+  --r-pane: 28px; --r-modal: 32px;
+
+  /* shadow */
+  --sh-card: 0 1px 0 rgba(11,16,32,.04), 0 2px 8px rgba(11,16,32,.04);
+  --sh-float: 0 1px 0 rgba(11,16,32,.04), 0 10px 30px rgba(11,16,32,.08);
+  --sh-pop: 0 20px 40px rgba(11,16,32,.14);
+  --sh-drag: 0 24px 48px rgba(11,16,32,.22);
+
+  /* motion */
+  --t-fast: 120ms; --t-base: 160ms; --t-slow: 200ms;
+
+  /* Additions to the brief, all taken from the reference unless noted. */
+  --inverse: #0B1020; --on-inverse: #FFFFFF;        /* active nav, ink buttons */
+  --panel: #0B1020; --on-panel: #E6E9F5; --panel-muted: #A3AAC4; /* always dark: toasts, dev panel */
+  --panel-2: #1C2440; --panel-danger: #FF8A8F;
+  --on-user: #0B1020;                               /* avatar initials, both themes */
+  --on-accent: #0B1020;
+  --primary-solid: #7050F8; --on-primary: #FFFFFF;  /* not in reference: --primary is 4.35:1 under white text, AA needs 4.5 */
+  --primary-text: #6A48F5;                          /* text links */
+  --recon-bg: #FFE2B3; --recon-fg: #5C3A06;
+  --warn-text: #92560A;
+  --unread-bg: #FFF8EC; --overdue-bg: #FFF5F6;
+  --conflict-bg: #FDE7F2; --conflict-fg: #7A1748;
+  --online: #22C55E;
+  --progress-2: #B7A6FF; --progress-3: #E4DDFF;
+  --dashed: #B9C0DA;
+  --scrim: rgba(11,16,32,.28);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #0B1020; --canvas-deep: #10172C; --surface: #141B33; --surface-soft: #18203B;
+  --surface-muted: #1D2644; --column: rgba(255,255,255,.04);
+  --ink: #E6E9F5; --ink-2: #D5DAEC; --text-2: #C3CAE0; --muted: #A3AAC4; --faint: #8A92AD;
+  --line: #2A3458; --line-strong: #465179;
+  --primary: #9B85FF; --primary-hover: #AC99FF; --primary-ink: #CFC4FF;
+  --primary-tint: #2A2356; --primary-tint-2: #1C1B3D; --accent-tint: #3D2E12;
+  --pri-low-bg: #28314F; --pri-low-fg: #C9CEE2; --pri-med-bg: #2A2356; --pri-med-fg: #CFC4FF;
+  --pri-high-bg: #3D2E12; --pri-high-fg: #FFCB7D; --pri-urgent-bg: #451C28; --pri-urgent-fg: #FF9DA3;
+  --danger: #FF7B80; --danger-ink: #FF9DA3; --danger-tint: #451C28;
+  --success-tint: #12382A; --success-ink: #86EFAC;
+  --inverse: #E6E9F5; --on-inverse: #0B1020; --panel: #222C4F; --panel-2: #313C66;
+  --primary-solid: #9B85FF; --on-primary: #0B1020; --primary-text: #B8A8FF;
+  --recon-bg: #4A3510; --recon-fg: #FFDDA6; --warn-text: #FFCB7D;
+  --unread-bg: #2B2519; --overdue-bg: #2E1A29; --conflict-bg: #42162E; --conflict-fg: #FFB8DA;
+  --progress-2: #6B5AB8; --progress-3: #3F3773; --dashed: #465179; --scrim: rgba(3,6,16,.6);
+  --sh-card: 0 1px 0 rgba(0,0,0,.2); --sh-float: 0 10px 30px rgba(0,0,0,.3);
+  --sh-pop: 0 20px 40px rgba(0,0,0,.45); --sh-drag: 0 24px 48px rgba(0,0,0,.55);
+}
