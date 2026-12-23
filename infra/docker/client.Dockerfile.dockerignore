@@ -1,0 +1,9 @@
+# Build context is the repository root; only the client sources and the Nginx files are copied.
+**
+!client/**
+!infra/nginx/**
+client/node_modules
+client/dist
+**/.env
+**/.env.*
+**/*.env
