@@ -21,7 +21,7 @@ const FACTS = [
   ['25 days', 'From the first plan to a tested product'],
   ['5 people', 'Each owning one layer of the platform'],
   ['4 views', 'Board, table, calendar and timeline'],
-  ['3 roles', 'Owner/Admin, Member and Viewer'],
+  ['4 roles', 'Owner, Admin, Member and Viewer'],
 ];
 
 const MODULES = [

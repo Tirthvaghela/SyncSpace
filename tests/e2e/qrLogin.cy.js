@@ -155,8 +155,19 @@ describe('Login page', () => {
   });
 
   it('closing or reloading the tab cancels the code on the server', () => {
+    // QrSignIn adds its pagehide listener in an effect, just after the code is painted: on a busy
+    // machine the code can be visible a moment before. Close the tab only once it listens.
+    let listening = false;
+    cy.on('window:before:load', (win) => {
+      const add = win.addEventListener;
+      win.addEventListener = function addEventListener(type, ...rest) {
+        if (type === 'pagehide' && /QrSignIn/.test(new Error().stack)) listening = true;
+        return add.call(this, type, ...rest);
+      };
+    });
     visit('/login?with=qr');
     qrShown();
+    cy.wrap(null).should(() => expect(listening, 'the QR sign-in listens for the tab closing').to.equal(true));
     cy.window().then((win) => win.dispatchEvent(new win.Event('pagehide')));
     app((m) => cy.wrap(m).should((mock) => expect(mock.latest().status).to.equal('denied')));
   });
