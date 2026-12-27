@@ -72,20 +72,41 @@ function readTrustProxy(value, nodeEnv) {
   return hops;
 }
 
+export const MIN_FORWARDER_SECRET_LENGTH = 32;
+
+// Optional: the secret the Cloudflare Pages /api forwarder sends so its X-SyncSpace-Client-IP
+// header is believed (src/middleware/forwardedClient.js). Unset: no forwarder is believed. It
+// travels in an HTTP header, which cannot carry spaces at either end or control characters, so
+// only visible ASCII is accepted (any generated random string, such as hex or base64, fits).
+function readForwarderSecret(value) {
+  if (value === undefined || value === '') return undefined;
+  if (value.length < MIN_FORWARDER_SECRET_LENGTH) {
+    throw new Error(`FORWARDER_SECRET must be at least ${MIN_FORWARDER_SECRET_LENGTH} characters when set. Generate a long random value, or leave it unset when no forwarder is used.`);
+  }
+  if (!/^[\x21-\x7E]+$/.test(value)) {
+    throw new Error('FORWARDER_SECRET may contain only visible ASCII characters (no spaces): it is sent in an HTTP header.');
+  }
+  return value;
+}
+
 /**
  * The server's settings from `source` (process.env by default), checked. Throws an Error that
  * names the first unusable setting. Secrets (JWT_ACCESS_SECRET, MONGODB_URI, RESEND_API_KEY)
  * are checked where they are used: src/config/auth.js, src/config/database.js and
  * src/services/email/emailService.js, all before the server listens (src/server.js).
+ * FORWARDER_SECRET is checked here; it is kept as a non-enumerable `forwarderSecret`, so printing
+ * or serialising these settings never shows it.
  */
 export function readEnv(source = process.env) {
   const nodeEnv = readNodeEnv(source.NODE_ENV);
-  return {
+  const settings = {
     nodeEnv,
     port: readPort(source.PORT),
     clientUrl: readClientUrl(source.CLIENT_URL, nodeEnv),
     trustProxy: readTrustProxy(source.TRUST_PROXY, nodeEnv),
   };
+  Object.defineProperty(settings, 'forwarderSecret', { value: readForwarderSecret(source.FORWARDER_SECRET), enumerable: false });
+  return settings;
 }
 
 export const env = readEnv();
