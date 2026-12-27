@@ -4,6 +4,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { forwardedClient } from './middleware/forwardedClient.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
 import { requestContext } from './middleware/requestContext.js';
 import { apiRateLimiter } from './middleware/rateLimiter.js';
@@ -29,7 +30,13 @@ const app = express();
 // connection itself, and a forwarded header sent by a client is never believed.
 app.set('trust proxy', env.trustProxy);
 
-// First: a request ID for every request (X-Request-Id) and one structured log record when it ends
+// Before anything reads req.ip: behind the Cloudflare Pages /api forwarder, the client's address
+// is the one the forwarder sends with the shared FORWARDER_SECRET; without a matching secret its
+// headers are ignored (and always removed), so the rule above applies unchanged
+// (src/middleware/forwardedClient.js).
+app.use(forwardedClient({ secret: env.forwarderSecret }));
+
+// Then: a request ID for every request (X-Request-Id) and one structured log record when it ends
 // (src/middleware/requestContext.js, Phase 21; replaces morgan). It logs the route template
 // ("/api/invites/:token"), never the query string (search queries), body, headers or referrer.
 app.use(requestContext);
