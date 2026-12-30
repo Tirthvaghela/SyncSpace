@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Button, Spinner, StateCard } from '../components/ui/index.jsx';
+import { pendingQr } from '../features/auth/qrPending.js';
 import ForbiddenPage from '../features/system/ForbiddenPage.jsx';
 import { useCan } from '../lib/can.js';
 import { safeReturnPath } from '../lib/safeReturnPath.js';
@@ -21,11 +22,15 @@ export function ProtectedRoute({ workspace = true }) {
   return <Outlet />;
 }
 
+// Signed in on a login or sign-up page: back to where the person came from. A phone approving a
+// QR sign-in (features/auth/QrApprovePage.jsx) always goes back to /qr while its code is fresh,
+// even if a detour (such as "Forgot?") lost the router state, so the code is never dropped silently.
 export function GuestRoute() {
   const status = useAuthStore((s) => s.status);
   const from = useLocation().state?.from;
   if (status === 'loading') return <Centered><span role="status" className="flex items-center gap-3 text-muted"><Spinner />Opening SyncSpace</span></Centered>;
-  return status === 'in' ? <Navigate to={safeReturnPath(from)} replace /> : <Outlet />;
+  if (status !== 'in') return <Outlet />;
+  return <Navigate to={pendingQr({ fresh: true }) ? '/qr' : safeReturnPath(from)} replace />;
 }
 
 export function RequirePermission({ action, page, children }) {

@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/index.jsx';
 import { authApi } from '../../services/api/auth.js';
 import { useAuthStore } from '../../stores/authStore.js';
 import { Accent, AuthCard, AuthLayout, clock, FormAlert, glassInputClass, PasswordMeter, useCountdown, useZodForm } from './parts.jsx';
+import { pendingQr } from './qrPending.js';
 import { forgotSchema, loginSchema, signupSchema } from './schemas.js';
 
 const textLink = 'font-bold text-link';
@@ -59,7 +60,11 @@ export function LoginPage() {
   const notice = useAuthStore((s) => s.notice);
   const navigate = useNavigate();
   const { state } = useLocation(); // { from }: where to go back to, kept through sign-up
-  const [qr, setQr] = useQrMode();
+  const [qrMode, setQr] = useQrMode();
+  // This phone is approving a QR sign-in shown on a computer (QrApprovePage.jsx): say why it is
+  // here, and offer no QR code of its own (that would only show another code on the phone).
+  const approving = Boolean(state?.qr || pendingQr({ fresh: true }));
+  const qr = qrMode && !approving;
 
   const submit = form.handleSubmit(async (values) => {
     setError(null);
@@ -81,16 +86,16 @@ export function LoginPage() {
   }
   return (
     <AuthLayout>
-      <AuthCard title={<>Welcome <Accent>back</Accent></>} subtitle="Log in to see what your team changed while you were away.">
+      <AuthCard title={<>Welcome <Accent>back</Accent></>} subtitle={approving ? 'Log in here, then pick the number shown on the computer.' : 'Log in to see what your team changed while you were away.'}>
+        {approving && <p role="status" data-testid="qr-approve-note" className="rounded-[18px] bg-primary-tint px-3.5 py-3 text-[13px] font-semibold text-ink">Sign in on your phone to approve this computer login.</p>}
         {notice && !error && !locked && <p role="status" className="rounded-[18px] bg-accent-tint px-3.5 py-3 text-[13px] text-warn">{notice}</p>}
         <FormAlert>{locked ? `Too many attempts. Try again in ${clock(locked)}.` : error}</FormAlert>
         <form onSubmit={submit} noValidate className="flex flex-col gap-3.5">
           {form.input('email', 'Email', { type: 'email', autoComplete: 'email' })}
-          {form.input('password', 'Password', { type: 'password', autoComplete: 'current-password' }, { action: <Link to="/forgot" className="font-semibold text-link">Forgot?</Link> })}
+          {form.input('password', 'Password', { type: 'password', autoComplete: 'current-password' }, { action: <Link to="/forgot" state={state} className="font-semibold text-link">Forgot?</Link> })}
           <Button type="submit" size="lg" className={submitClass} busy={isSubmitting} disabled={!isValid || locked > 0}>Log in</Button>
         </form>
-        <Or />
-        <QrButton onClick={() => setQr(true)}>Sign in with a QR code</QrButton>
+        {!approving && <><Or /><QrButton onClick={() => setQr(true)}>Sign in with a QR code</QrButton></>}
         <p className="text-center text-[13px] text-muted">New here? <Link to="/signup" state={state} className={textLink}>Create an account</Link></p>
       </AuthCard>
     </AuthLayout>

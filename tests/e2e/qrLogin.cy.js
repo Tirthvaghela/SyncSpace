@@ -255,24 +255,91 @@ describe('Approving on the phone (/qr)', () => {
     });
   });
 
-  it('signed out: logs in first and comes back to the same code', () => {
+  const signedOut = { onBeforeLoad(win) { win.localStorage.setItem('syncspace.mock.refresh', 'none'); } };
+  const logIn = () => {
+    cy.get('input[type=email]').type(EMAIL);
+    cy.get('input[autocomplete=current-password]').type(PASSWORD);
+    cy.contains('button', /^Log in$/).click();
+  };
+  const approveNote = 'Sign in on your phone to approve this computer login.';
+
+  it('signed out, end to end: login says why, comes back to the code, the right number approves, the computer is signed in', () => {
+    visit('/login');
+    app((m) => {
+      const code = newCode(m); // the computer's code
+      cy.visit(`/qr#t=${code.token}`, signedOut);
+      cy.location('pathname').should('eq', '/login');
+      cy.location('hash').should('eq', ''); // the token never stays in the address bar
+      cy.get('[data-testid=qr-approve-note]').should('have.text', approveNote);
+      cy.contains('button', 'Sign in with a QR code').should('not.exist'); // no second code on the phone
+      logIn();
+      cy.location('pathname').should('eq', '/qr');
+      cy.contains('h1', 'Sign in on another device?');
+      cy.get('[role=group] button').should('have.length', 3)
+        .then((buttons) => expect([...buttons].map((b) => b.textContent.trim())).to.include(String(code.matchCode)));
+      cy.get('[role=group] button').each((b) => expect(b.text().trim()).to.match(/^\d{2}$/));
+      cy.contains('[role=group] button', String(code.matchCode)).click();
+      cy.contains('h1', 'Approved');
+      cy.window().then((win) => expect(win.sessionStorage.getItem('syncspace.qr.token')).to.equal(null));
+      // The computer collects its sign-in with its own secret, once, as the approver.
+      cy.then(() => {
+        const claim = m.server.handle({ method: 'POST', path: '/auth/qr/claim', userId: null, simulated: true, body: { secret: code.secret } });
+        expect(claim.status).to.equal('signed-in');
+        expect(claim.user.email).to.equal(EMAIL);
+        expect(m.server.handle({ method: 'POST', path: '/auth/qr/claim', userId: null, simulated: true, body: { secret: code.secret } }).status).to.equal('expired');
+      });
+    });
+  });
+
+  it('signed out, and the login page was reloaded on the way (router state lost): still comes back to the code', () => {
     visit('/login');
     app((m) => {
       const code = newCode(m);
-      cy.visit(`/qr#t=${code.token}`, { onBeforeLoad(win) { win.localStorage.setItem('syncspace.mock.refresh', 'none'); } });
+      cy.visit(`/qr#t=${code.token}`, signedOut);
       cy.location('pathname').should('eq', '/login');
-      cy.get('input[type=email]').type(EMAIL);
-      cy.get('input[autocomplete=current-password]').type(PASSWORD);
-      cy.contains('button', /^Log in$/).click();
+      cy.contains('a', 'Forgot?').click();
+      cy.location('pathname').should('eq', '/forgot');
+      cy.visit('/login', signedOut); // a fresh page: no router state from /qr any more
+      cy.get('[data-testid=qr-approve-note]').should('have.text', approveNote);
+      logIn();
       cy.location('pathname').should('eq', '/qr');
       cy.contains('h1', 'Sign in on another device?');
     });
   });
 
+  it('a code that expired while logging in says so, and how to get a fresh one', () => {
+    visit('/login');
+    app((m) => {
+      const code = newCode(m);
+      cy.visit(`/qr#t=${code.token}`, signedOut);
+      cy.location('pathname').should('eq', '/login');
+      cy.then(() => m.write((db) => { db.qrLogins.find((q) => q.token === code.token).expiresAt = Date.now() - 1; }));
+      logIn();
+      cy.location('pathname').should('eq', '/qr');
+      cy.contains('h1', 'This code has expired');
+      cy.contains('On the computer, get a fresh code, then scan it');
+      cy.window().then((win) => expect(win.sessionStorage.getItem('syncspace.qr.token')).to.equal(null));
+    });
+  });
+
+  it('an old code left in the tab does not take over a later, normal login', () => {
+    cy.visit('/login', {
+      onBeforeLoad(win) {
+        win.localStorage.setItem('syncspace.mock.auto', 'off');
+        win.localStorage.setItem('syncspace.mock.refresh', 'none');
+        win.sessionStorage.setItem('syncspace.qr.token', JSON.stringify({ token: 'x'.repeat(43), at: Date.now() - 10 * 60 * 1000 }));
+      },
+    });
+    cy.get('[data-testid=qr-approve-note]').should('not.exist');
+    cy.contains('button', 'Sign in with a QR code').should('exist');
+    logIn();
+    cy.location('pathname', { timeout: 8000 }).should('not.be.oneOf', ['/login', '/qr']);
+  });
+
   it('an expired or unknown code is refused clearly', () => {
     visit('/login', { signedIn: true });
     cy.visit('/qr#t=not-a-real-code-at-all-not-a-real-code-xx');
-    cy.contains('h1', "Can't use this code");
-    cy.contains('This sign-in code has expired.');
+    cy.contains('h1', 'This code has expired');
+    cy.contains('On the computer, get a fresh code');
   });
 });
