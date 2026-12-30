@@ -6,22 +6,25 @@ import { stamp } from '../../lib/dates.js';
 import { authApi } from '../../services/api/auth.js';
 import { useAuthStore } from '../../stores/authStore.js';
 import { AuthCard, AuthLayout } from './parts.jsx';
+import { clearPendingQr, pendingQr, savePendingQr } from './qrPending.js';
 
 // /qr#t=<token>: what a phone opens after scanning a QR sign-in code (features/auth/QrSignIn.jsx;
 // server: src/services/auth/qrLogin.js). Signed in and verified, the person sees which browser is
 // asking, then picks the number that browser shows to approve, or denies it. Scanning alone signs
 // no one in. The token comes in the URL fragment, which never reaches a server; it is moved to
-// this tab's sessionStorage at once (so it survives logging in first) and removed from the URL.
+// this tab's sessionStorage at once (so it survives logging in first, qrPending.js) and removed
+// from the URL. Signed out, the person is sent to log in with a note saying why, and comes back
+// here afterwards (GuestRoute), even after a detour such as "Forgot?".
 
-const KEY = 'syncspace.qr.token';
+const EXPIRED = 'This sign-in code has expired.';
 
 function takeToken() {
   const fromHash = new URLSearchParams(window.location.hash.slice(1)).get('t');
   if (fromHash) {
-    sessionStorage.setItem(KEY, fromHash);
+    savePendingQr(fromHash);
     window.history.replaceState(window.history.state, '', window.location.pathname);
   }
-  return sessionStorage.getItem(KEY);
+  return pendingQr();
 }
 
 const Row = ({ label, children }) => (
@@ -46,14 +49,14 @@ export default function QrApprovePage() {
       setPhase('ask');
     }).catch((error) => {
       if (cancelled) return;
-      sessionStorage.removeItem(KEY);
+      clearPendingQr();
       setMessage(error.message);
       setPhase('error');
     });
     return () => { cancelled = true; };
   }, [status, token]);
 
-  const finish = (next) => { sessionStorage.removeItem(KEY); setPhase(next); };
+  const finish = (next) => { clearPendingQr(); setPhase(next); };
   const approve = async (code) => {
     setBusy(code);
     setMessage(null);
@@ -74,12 +77,26 @@ export default function QrApprovePage() {
     finish('denied');
   };
 
-  if (status === 'out') return <Navigate to="/login" replace state={{ from: '/qr' }} />;
+  if (status === 'out' && token) return <Navigate to="/login" replace state={{ from: '/qr', qr: true }} />;
+  if (status === 'out') return <Navigate to="/login" replace />;
   let body;
   if (!token) {
     body = <AuthCard title="No sign-in code" icon={ShieldAlert} subtitle="Scan the QR code shown on the computer you want to sign in on." />;
+  } else if (status === 'error') {
+    // SyncSpace could not be reached (offline, or the server still starting): say so, never spin forever.
+    body = (
+      <AuthCard title="Can't reach SyncSpace" icon={ShieldAlert} subtitle="Check this phone's connection and try again. The code on the computer is kept for 90 seconds.">
+        <Button size="lg" className="w-full rounded-2xl!" onClick={() => useAuthStore.getState().init()}>Try again</Button>
+      </AuthCard>
+    );
   } else if (status !== 'in' || phase === 'loading') {
     body = <p role="status" className="flex items-center justify-center gap-3 text-muted"><Spinner />Checking the sign-in code</p>;
+  } else if (phase === 'error' && message?.startsWith(EXPIRED)) {
+    body = (
+      <AuthCard title="This code has expired" icon={ShieldAlert} subtitle="Sign-in codes last 90 seconds. On the computer, get a fresh code, then scan it with this phone's camera. You're already signed in here, so it goes straight to the approval.">
+        <Link to="/home" className="text-center text-[13px] font-bold text-link">Go to SyncSpace</Link>
+      </AuthCard>
+    );
   } else if (phase === 'error') {
     body = (
       <AuthCard title="Can't use this code" icon={ShieldAlert} subtitle={message}>
